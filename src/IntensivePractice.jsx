@@ -8,6 +8,7 @@ import {
  clockAnswer,checkIntensiveAnswer
 } from './intensivePracticeEngine.js';
 import './intensivePractice.css';
+import ClockSkyScene from './ClockSkyScene.jsx';
 
 const fa=n=>Number(n||0).toLocaleString('fa-IR');
 const methods=[
@@ -21,6 +22,7 @@ export default function IntensivePractice({kind='number',speak=()=>{},onPractice
  const stages=clock?CLOCK_LEVELS:NUMBER_LEVELS;
  const [level,setLevel]=useState(clock?'book':'tens');
  const [clockStyle,setClockStyle]=useState('formal');
+ const [previewTime,setPreviewTime]=useState('08:15');
  const [method,setMethod]=useState('write');
  const [records,setRecords]=useState(()=>loadIntensiveProgress(typeof window==='undefined'?null:window.localStorage));
  const [onlyWeak,setOnlyWeak]=useState(false);
@@ -122,6 +124,7 @@ export default function IntensivePractice({kind='number',speak=()=>{},onPractice
    </div>
    <p className="ipRule">قانون سخت‌گیرانه: هر اشتباه در همین دور دوباره تکرار می‌شود؛ پس از یک پاسخ درست، از فهرست ضعف خارج خواهد شد. معیار قبولی نوبت اول حداقل ۹۰٪ است.</p>
   </section>
+  {clock&&!running&&<ClockSkyScene time={previewTime} onTimeChange={setPreviewTime} interactive speak={speak} style={clockStyle}/>}
   {running&&<section className="ipExam" aria-live="polite" aria-label="سؤال جاری">
    {complete?<div className="ipFinish">
      <CheckCircle2 size={38}/>
@@ -137,6 +140,7 @@ export default function IntensivePractice({kind='number',speak=()=>{},onPractice
      <div className="ipProgress"><span style={{width:(position/Math.max(1,queue.length)*100)+'%'}}/></div>
      <p className="ipPrompt">{method==='flash'?'کارت را از حفظ جواب بده، سپس پشت آن را ببین':method==='listen'?'گوش بده و نوشتار آلمانی را وارد کن':method==='reverse'?'عدد آلمانی را بخوان و رقم بنویس':'این عدد / ساعت را دقیق به آلمانی بنویس'}</p>
      {method==='listen'?<div className="ipListen"><Headphones size={44}/><button type="button" onClick={()=>speak(word)}><Volume2 size={20}/> شنیدن دوباره</button></div>:
+      clock?<ClockSkyScene time={item.value} speak={speak} style={clockStyle} showGerman={false}/>:
       <div className="ipPromptValue" dir="ltr" lang={method==='reverse'?'de':undefined}>
        {method==='reverse'?word:displayValue}</div>}
      {method==='flash'?<>
