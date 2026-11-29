@@ -21,7 +21,7 @@ function sceneFor(time){
  return 'night';
 }
 
-export default function ClockSkyScene({time='08:15',onTimeChange,speak=()=>{},style='colloquial',interactive=false}){
+export default function ClockSkyScene({time='08:15',onTimeChange,speak=()=>{},style='colloquial',interactive=false,showGerman=true}){
  const minuteValue=useMemo(()=>{
   const [hour,minute]=String(time).split(':').map(Number);
   return hour*60+minute;
@@ -79,8 +79,8 @@ export default function ClockSkyScene({time='08:15',onTimeChange,speak=()=>{},st
   </div>
   <div className="clockSkyReadout">
    <div><span>زمان دیجیتال</span><strong dir="ltr">{time}</strong></div>
-   <div><span>به آلمانی</span><strong lang="de" dir="ltr">{spoken}</strong></div>
-   <button type="button" onClick={()=>speak(spoken)}><Headphones size={17}/> شنیدن تلفظ</button>
+   <div><span>به آلمانی</span><strong lang="de" dir="ltr">{showGerman?spoken:"—"}</strong></div>
+   {showGerman&&<button type="button" onClick={()=>speak(spoken)}><Headphones size={17}/> شنیدن تلفظ</button>}
   </div>
   {interactive&&<div className="clockSkyControls">
    <label htmlFor="clock-sky-slider">عقربه‌ها را جابه‌جا کن و تغییر آسمان را ببین</label>
