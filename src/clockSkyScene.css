@@ -1,0 +1,34 @@
+.clockSky{--sky-ink:#23314d;display:grid;gap:13px;padding:18px;border:1px solid #dce6f2;border-radius:20px;background:#f8fbff;box-shadow:0 8px 25px #23314d0b;overflow:hidden}
+.clockSkyTop{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--sky-ink)}
+.clockSkyTop h2{font-size:17px;margin:5px 0}.clockSkyTop p{margin:0;color:#65758c;font-size:12px}
+.clockSkyEyebrow{font-size:10px;font-weight:900;letter-spacing:.1em;color:#5b6ca4}
+.clockSkyPhaseIcon{width:44px;height:44px;display:grid;place-items:center;border-radius:15px;background:#fff2c9;color:#b97820}
+.clockSky.night{background:#182746;border-color:#344a70;color:#f1f5ff}
+.clockSky.night .clockSkyTop,.clockSky.night .clockSkyTop h2{color:#f1f5ff}
+.clockSky.night .clockSkyTop p{color:#c4d2ed}.clockSky.night .clockSkyEyebrow{color:#aebfff}
+.clockSky.night .clockSkyPhaseIcon{background:#31436a;color:#fff0b4}
+.clockSky.dusk{background:#fff5ed;border-color:#f4d2bb}
+.clockSkyScene{position:relative;min-height:150px}
+.clockSkyLandscape{width:100%;height:150px;display:block;border-radius:18px;overflow:hidden}
+.clockSkySun,.clockSkyMoon{transition:cx .8s ease,cy .8s ease,transform .8s ease}
+.clockSkyClouds{animation:clockCloudDrift 22s linear infinite alternate}
+@keyframes clockCloudDrift{from{transform:translateX(-5px)}to{transform:translateX(13px)}}
+.clockSkyDial{position:absolute;bottom:-13px;right:14px;width:116px;height:116px;padding:4px;background:#ffffffdf;border:1px solid #fff;border-radius:50%;box-shadow:0 8px 24px #0b1b382e}
+.clockSkyDial svg{width:100%;height:100%}
+.clockSkyReadout{display:grid;grid-template-columns:1fr 1.35fr auto;align-items:center;gap:10px;padding:13px 14px 13px 13px;background:#fff;border:1px solid #e3eaf3;border-radius:15px}
+.clockSkyReadout>div{display:grid;gap:5px;min-width:0}.clockSkyReadout span{font-size:10px;color:#7b879b}
+.clockSkyReadout strong{font-size:clamp(14px,3vw,21px);color:#283b62;overflow-wrap:anywhere}
+.clockSkyReadout button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:11px;background:#e8f4f2;color:#137664;padding:10px 12px;font:inherit;font-size:11px;font-weight:850;white-space:nowrap}
+.clockSkyControls{display:grid;gap:9px}.clockSkyControls label{font-size:12px;font-weight:800;color:#42516b}
+.clockSkyControls input{width:100%;accent-color:#238f81;cursor:pointer}
+.clockSkyRangeLabels{display:flex;justify-content:space-between;gap:5px;color:#748197;font-size:10px}
+.clockSkyQuickTimes{display:flex;gap:7px;flex-wrap:wrap}
+.clockSkyQuickTimes button{border:1px solid #d8e3ef;border-radius:9px;background:#fff;color:#3d506d;padding:7px 10px;font-size:11px;font-weight:800}
+.clockSkyQuickTimes button[aria-pressed=true]{background:#e2f5ef;border-color:#5ab89e;color:#126e5d}
+.clockSky.night .clockSkyReadout{background:#233653;border-color:#415779}
+.clockSky.night .clockSkyReadout strong{color:#f1f5ff}.clockSky.night .clockSkyReadout span,.clockSky.night .clockSkyControls label,.clockSky.night .clockSkyRangeLabels{color:#c2d0e7}
+.clockSky.night .clockSkyReadout button{background:#34516b;color:#d7fff5}
+.clockSky.night .clockSkyQuickTimes button{background:#253a59;border-color:#4a6082;color:#e5eeff}
+.clockSky.night .clockSkyQuickTimes button[aria-pressed=true]{background:#20584f;color:#c9fff0;border-color:#50b99c}
+@media(max-width:560px){.clockSky{padding:13px}.clockSkyReadout{grid-template-columns:1fr 1fr}.clockSkyReadout button{grid-column:1/-1}.clockSkyDial{width:100px;height:100px;right:9px}.clockSkyLandscape{height:138px}.clockSkyScene{min-height:138px}}
+@media(prefers-reduced-motion:reduce){.clockSkySun,.clockSkyMoon,.clockSkyClouds{transition:none;animation:none}}
