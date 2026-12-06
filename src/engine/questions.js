@@ -1,0 +1,146 @@
+// Turns lesson content into playable questions with stable memory ids.
+//   vocab:     <level>/<lesson>/v/<wordId>/<facet>
+//   exercise:  <level>/<lesson>/x/<exerciseId>/<index>
+//   drill:     <level>/<lesson>/g/<grammarId>/<index>
+//   verb:      <level>/<lesson>/c/<infinitive>/<person>
+import { parseGaps } from '../content/schema.js';
+
+export const PERSONS = ['ich', 'du', 'er/sie/es', 'wir', 'ihr', 'sie/Sie'];
+export const VOCAB_FACETS = ['meaning', 'recall', 'article', 'plural', 'listen'];
+
+export function lessonKey(levelId, lesson) { return `${levelId}/${typeof lesson === 'object' ? lesson.id : lesson}`; }
+
+export function shuffle(list, random = Math.random) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+export function withArticle(w) { return w.type === 'noun' && w.article ? `${w.article} ${w.de}` : w.de; }
+
+function promptText(item) {
+  switch (item.type) {
+    case 'gap': return item.text.replace(/\[[^\]]+\]/g, '___');
+    case 'choice': return item.q;
+    case 'order': return (item.words || item.answer.split(' ')).join(' / ');
+    case 'match': return item.pairs.map(p => p[0]).join(' · ');
+    case 'tf': return item.statement;
+    case 'sort': return item.items.map(i => i[0]).join(' · ');
+    case 'write': return item.prompt;
+    case 'speak': return item.text;
+    default: return '';
+  }
+}
+
+function base(levelId, lesson, id, item, extra) {
+  return {
+    id, lesson: lessonKey(levelId, lesson), type: item.type, item,
+    tags: [...new Set([...(extra.tags || []), ...(item.tags || [])])],
+    title: extra.title, instruction: extra.instruction, instructionFa: extra.instructionFa,
+    audio: extra.audio, fa: item.fa, explainFa: item.explainFa, prompt: promptText(item),
+  };
+}
+
+export function exerciseQuestions(levelId, lesson, ex) {
+  const skill = ex.audio ? ['s:hoeren'] : [];
+  return ex.items.map((item, i) => base(levelId, lesson, `${lessonKey(levelId, lesson)}/x/${ex.id}/${i}`, item, {
+    tags: [...skill, ...(ex.tags || []), ...(item.type === 'speak' ? ['s:sprechen'] : item.type === 'write' ? ['s:schreiben'] : [])],
+    title: `${ex.book} ${ex.ref} · ص ${ex.page}`, instruction: ex.instruction, instructionFa: ex.instructionFa, audio: ex.audio,
+  }));
+}
+
+export function drillQuestions(levelId, lesson, g) {
+  return g.drills.map((item, i) => base(levelId, lesson, `${lessonKey(levelId, lesson)}/g/${g.id}/${i}`, item, {
+    tags: [g.tag], title: g.titleFa, instruction: g.title,
+  }));
+}
+
+function conjTag(lesson) {
+  const t = lesson.grammar?.map(g => g.tag).find(t => /konj|vokalwechsel|koennen|moegen|trennbar/.test(t));
+  return t || 'g:verb-konj-pl';
+}
+
+export function conjugationQuestions(levelId, lesson, verb) {
+  const key = lessonKey(levelId, lesson);
+  return PERSONS.map((person, p) => {
+    const form = verb.praesens[p];
+    // Separable verbs: "steige ein" → "ich [steige] ... [ein]" is awkward; ask for the whole form.
+    const item = { type: 'gap', text: `${person} [${form}]`, fa: `${verb.inf} — ${verb.fa}`,
+      explainFa: `صرف «${verb.inf}» برای «${person}»: ${person} ${form}` };
+    return base(levelId, lesson, `${key}/c/${verb.inf}/${p}`, item, {
+      tags: [conjTag(lesson)], title: `صرف فعل · ${verb.inf}`, instruction: `Konjugieren Sie: ${verb.inf}`,
+      instructionFa: `فعل «${verb.inf}» (${verb.fa}) را صرف کنید.`,
+    });
+  });
+}
+
+const ARTICLE_FA = { der: 'مذکر', das: 'خنثی', die: 'مؤنث' };
+
+/** One vocab question. `pool` = words used for distractors (same level). */
+export function vocabQuestion(levelId, lesson, w, facet, pool = lesson.vocab, random = Math.random) {
+  const key = lessonKey(levelId, lesson);
+  const id = `${key}/v/${w.id}/${facet}`;
+  const title = 'واژگان';
+  // Distractors: same lesson and same word type first, then earlier material — never later lessons.
+  const differs = x => x.id !== w.id && x.fa !== w.fa;
+  const local = lesson.vocab.filter(differs);
+  const earlier = pool.filter(differs);
+  const pick = n => {
+    for (const list of [local.filter(x => x.type === w.type), earlier.filter(x => x.type === w.type), local, earlier]) {
+      if (list.length >= n) return shuffle(list, random).slice(0, n);
+    }
+    return shuffle(earlier, random).slice(0, n);
+  };
+  switch (facet) {
+    case 'meaning': {
+      const opts = shuffle([w.fa, ...pick(3).map(x => x.fa)].filter((v, i, a) => a.indexOf(v) === i), random);
+      return base(levelId, lesson, id, { type: 'choice', q: withArticle(w), options: opts, answer: opts.indexOf(w.fa), tts: withArticle(w), lang: 'de' },
+        { tags: ['s:wortschatz'], title, instructionFa: 'معنی این واژه چیست؟' });
+    }
+    case 'recall': {
+      const answers = [withArticle(w)];
+      const explainFa = w.type === 'noun' && w.article ? `اسم را همیشه با حرف تعریف یاد بگیر: «${withArticle(w)}» (${ARTICLE_FA[w.article]}).` : undefined;
+      return base(levelId, lesson, id, { type: 'write', prompt: w.fa, answers, explainFa, tts: withArticle(w), promptLang: 'fa' },
+        { tags: ['s:wortschatz', ...(w.type === 'noun' && w.article ? ['g:artikel-definit'] : [])], title, instructionFa: w.type === 'noun' && w.article ? 'به آلمانی بنویس (با حرف تعریف):' : 'به آلمانی بنویس:' });
+    }
+    case 'article': {
+      const options = ['der', 'das', 'die'];
+      return base(levelId, lesson, id, { type: 'choice', q: w.de, options, answer: options.indexOf(w.article), fa: w.fa, tts: withArticle(w), lang: 'de',
+        explainFa: `«${w.de}» ${ARTICLE_FA[w.article]} است: ${withArticle(w)}` }, { tags: ['s:wortschatz', 'g:artikel-definit'], title, instructionFa: 'حرف تعریف درست را انتخاب کن:' });
+    }
+    case 'plural':
+      return base(levelId, lesson, id, { type: 'write', prompt: withArticle(w), answers: [w.plural], fa: w.fa, tts: w.plural, promptLang: 'de',
+        explainFa: `جمع «${withArticle(w)}» می‌شود «${w.plural}». حرف تعریف همهٔ اسم‌های جمع «die» است.` }, { tags: ['s:wortschatz', 'g:plural'], title, instructionFa: 'شکل جمع را بنویس (با die):' });
+    case 'listen':
+      return base(levelId, lesson, id, { type: 'write', prompt: '🔊', answers: [withArticle(w)], fa: w.fa, tts: withArticle(w), listen: true },
+        { tags: ['s:wortschatz', 's:hoeren'], title, instructionFa: 'گوش کن و بنویس:' });
+    default: throw new Error(`unknown facet ${facet}`);
+  }
+}
+
+export function phraseQuestions(levelId, lesson) {
+  return (lesson.phrases || []).map((p, i) => base(levelId, lesson, `${lessonKey(levelId, lesson)}/p/${i}`, { type: 'speak', text: p.de, fa: p.fa }, {
+    tags: ['s:sprechen'], title: `Kommunikation · ${p.group}`, instructionFa: 'جمله را گوش کن و بلند تکرار کن.',
+  }));
+}
+
+export function facetsFor(w) {
+  const f = ['meaning', 'recall'];
+  if (w.type === 'noun' && w.article) f.push('article');
+  if (w.type === 'noun' && w.plural) f.push('plural');
+  if (w.de.length <= 30) f.push('listen');
+  return f;
+}
+
+/** Every question of a lesson by id (vocab questions are built lazily). */
+export function lessonQuestionFactories(levelId, lesson, pool) {
+  const map = new Map();
+  for (const ex of lesson.exercises || []) for (const q of exerciseQuestions(levelId, lesson, ex)) map.set(q.id, () => q);
+  for (const g of lesson.grammar || []) for (const q of drillQuestions(levelId, lesson, g)) map.set(q.id, () => q);
+  for (const q of phraseQuestions(levelId, lesson)) map.set(q.id, () => q);
+  for (const v of lesson.verbs || []) for (const q of conjugationQuestions(levelId, lesson, v)) map.set(q.id, () => q);
+  for (const w of lesson.vocab || []) for (const f of facetsFor(w)) map.set(`${lessonKey(levelId, lesson)}/v/${w.id}/${f}`, () => vocabQuestion(levelId, lesson, w, f, pool));
+  return map;
+}
+
+export function gapParts(item) { return parseGaps(item.text); }
