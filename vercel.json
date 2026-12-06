@@ -1,4 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/((?!assets/|book-audio/|favicon\.svg$).*)", "destination": "/index.html" }]
+  "rewrites": [
+    {
+      "source": "/((?!assets/|book-audio/|favicon\\.svg$).*)",
+      "destination": "/index.html"
+    }
+  ]
 }
