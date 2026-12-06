@@ -1,0 +1,21 @@
+export default {
+  id: 1, module: 1, title: 'Test', topic: 'Test', titleFa: 'آزمون', pages: { kb: [9, 12] }, goalsFa: ['x'],
+  vocab: [
+    { id: 'hallo', de: 'Hallo', fa: 'سلام', type: 'phrase' },
+    { id: 'frau', de: 'Frau', article: 'die', plural: 'die Frauen', fa: 'خانم', type: 'noun' },
+    { id: 'land', de: 'Land', article: 'das', plural: 'die Länder', fa: 'کشور', type: 'noun' },
+    { id: 'name', de: 'Name', article: 'der', plural: 'die Namen', fa: 'نام', type: 'noun' },
+    { id: 'kommen', de: 'kommen', fa: 'آمدن', type: 'verb' },
+    { id: 'heissen', de: 'heißen', fa: 'نام داشتن', type: 'verb' },
+    { id: 'gut', de: 'gut', fa: 'خوب', type: 'adj' },
+    { id: 'ja', de: 'ja', fa: 'بله', type: 'other' },
+    { id: 'nein', de: 'nein', fa: 'نه', type: 'other' },
+    { id: 'danke', de: 'danke', fa: 'متشکرم', type: 'phrase' },
+  ],
+  verbs: [{ inf: 'kommen', fa: 'آمدن', praesens: ['komme', 'kommst', 'kommt', 'kommen', 'kommt', 'kommen'] }],
+  grammar: [{ id: 'konj', tag: 'g:verb-konj-sg', title: 'Konjugation', titleFa: 'صرف', explainFa: ['x'],
+    drills: Array.from({ length: 6 }, (_, i) => ({ type: 'gap', text: `du komm[st] ${i}` })) }],
+  phrases: [{ group: 'Name', de: 'Wie heißt du?', fa: 'اسمت چیست؟' }],
+  exercises: [{ id: 'kb-3b', book: 'KB', ref: '3b', page: 10, instruction: 'Ergänzen Sie.', instructionFa: 'کامل کنید.', tags: ['g:verb-konj-sg'],
+    items: [{ type: 'gap', text: 'Woher komm[st] du?' }, { type: 'choice', q: 'ich ...', options: ['komme', 'kommst'], answer: 0 }] }],
+};
