@@ -3,7 +3,9 @@ import { gradeQuestion } from '../engine/grade.js';
 import { ALMOST_REASON_FA } from '../engine/answers.js';
 import { answer, getMemory, useMemory } from '../engine/store.js';
 import { dayKey, streakDays } from '../engine/memory.js';
-import { say } from '../speech/speech.js';
+import { openingSpeech } from '../engine/questions.js';
+import { hush, say } from '../speech/speech.js';
+import { Accuracy } from './Mic.jsx';
 import { BookAudio, De, SpeakButton, faNum } from './common.jsx';
 import Bear from './Bear.jsx';
 import { play } from './sound.js';
@@ -46,6 +48,8 @@ function SessionPlayer({ title, questions, onClose, onRestart, onFinish, requeue
   const requeued = useRef(new Set());
   const startedAt = useRef(Date.now());
   const finished = useRef(false);
+  const speakLater = useRef(0);
+  useEffect(() => () => { clearTimeout(speakLater.current); hush(); }, []);
   const q = queue[index];
   const done = index >= queue.length;
 
@@ -62,7 +66,7 @@ function SessionPlayer({ title, questions, onClose, onRestart, onFinish, requeue
       requeued.current.add(q.id);
       setQueue(qs => [...qs, q]);
     }
-    if (q.item.tts && !q.item.autoplay && getMemory().settings.autoSpeak !== false) setTimeout(() => say(q.item.tts), 380);
+    if (q.item.tts && !openingSpeech(q.item) && getMemory().settings.autoSpeak !== false) speakLater.current = setTimeout(() => say(q.item.tts), 380);
   }, [q, requeue]);
 
   const submit = useCallback(override => {
@@ -71,6 +75,12 @@ function SessionPlayer({ title, questions, onClose, onRestart, onFinish, requeue
     if (!isComplete(q, resp)) return;
     settle(gradeQuestion(q, q.item.type === 'order' || q.item.type === 'tiles' ? orderResponseToWords(q.item, resp) : resp));
   }, [q, response, result, settle]);
+
+  /** "I cannot speak now": leave out the speaking questions without counting them as mistakes. */
+  const skipSpeaking = () => {
+    const rest = queue.filter((x, i) => i < index || x.type !== 'speak');
+    if (rest.length <= index && !log.length) onClose(); else { setQueue(rest); setResponse(undefined); }
+  };
 
   const giveUp = () => {
     const { expected } = gradeQuestion(q, ['order', 'tiles'].includes(q.item.type) ? [] : undefined);
@@ -87,7 +97,7 @@ function SessionPlayer({ title, questions, onClose, onRestart, onFinish, requeue
     setResult({ verdict: 'correct', title: missed ? 'همهٔ جفت‌ها پیدا شد' : 'بدون خطا!' });
   }, []);
 
-  const next = useCallback(() => { setIndex(i => i + 1); setResponse(undefined); setResult(null); }, []);
+  const next = useCallback(() => { clearTimeout(speakLater.current); hush(); setIndex(i => i + 1); setResponse(undefined); setResult(null); }, []);
 
   useEffect(() => {
     const onKey = e => {
@@ -129,7 +139,7 @@ function SessionPlayer({ title, questions, onClose, onRestart, onFinish, requeue
       {q.audio && <BookAudio refId={q.audio} />}
       {isIntro ? <Intro key={q.id} q={q} />
         : isPairs ? <Pairs key={`${q.id}-${index}`} q={q} result={result} onDone={pairsDone} />
-        : <QuestionBody key={`${q.id}-${index}`} q={q} response={response} setResponse={setResponse} result={result} onSubmit={submit} />}
+        : <QuestionBody key={`${q.id}-${index}`} q={q} response={response} setResponse={setResponse} result={result} onSubmit={submit} onSkipSpeaking={skipSpeaking} />}
     </div>
     <footer className={`session-foot ${v ? v.cls : ''}`}>
       <div className="foot-inner">
@@ -139,7 +149,7 @@ function SessionPlayer({ title, questions, onClose, onRestart, onFinish, requeue
           {result.verdict !== 'correct' && result.expected && <p>پاسخ درست: <Text className="expected">{result.expected}</Text></p>}
           {result.verdict !== 'correct' && q.explainFa && <p className="explain">{q.explainFa}</p>}
           {q.fa && <p className="translation">{q.fa}</p>}
-          {result.score !== undefined && <p className="muted">تطابق تلفظ: {faNum(Math.round(result.score * 100))}٪</p>}
+          {result.score !== undefined && <Accuracy r={result} />}
         </div>}
         <div className="foot-actions">
           {result && !isPairs && <SpeakButton text={q.item.tts || (/[A-Za-zÄÖÜäöüß]/.test(result.expected || '') ? result.expected : '')} />}

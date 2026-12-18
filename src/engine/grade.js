@@ -1,7 +1,7 @@
 // Grades a learner response for any question type.
-import { gradeText, speechScore } from './answers.js';
+import { gradeText, pronounce } from './answers.js';
 import { parseGaps } from '../content/schema.js';
-import { digitsOnly } from './numbers.js';
+import { digitsOnly, zahlwort } from './numbers.js';
 import { digital, informalTime } from './time.js';
 
 const worst = verdicts => verdicts.includes('wrong') ? 'wrong' : verdicts.includes('almost') ? 'almost' : 'correct';
@@ -65,9 +65,14 @@ export function gradeQuestion(q, response) {
     case 'speak': {
       if (response && typeof response.self === 'boolean') return { verdict: response.self ? 'correct' : 'wrong', given: '(ارزیابی خودم)', expected: it.text, selfGraded: true };
       // Speech recognition often writes numbers as digits.
-      const heard = response?.heard ?? '';
-      const score = it.also?.includes(digitsOnly(heard)) ? 1 : speechScore(heard, it.text);
-      return { verdict: score >= 0.85 ? 'correct' : score >= 0.6 ? 'almost' : 'wrong', given: response?.heard ?? '', expected: it.text, score };
+      const spell = t => t.replace(/\d+/g, d => (Number(d) <= 1_000_000 ? zahlwort(Number(d)) : d));
+      const target = spell(it.text);
+      const tries = (response?.alternatives?.length ? response.alternatives : [response?.heard ?? '']).map(given => {
+        const r = pronounce(spell(given), target);
+        return it.also?.includes(digitsOnly(given)) ? { given, score: 1, words: r.words.map(w => ({ ...w, score: 1 })) } : { given, ...r };
+      });
+      const best = tries.reduce((a, b) => (b.score > a.score ? b : a));
+      return { ...best, verdict: best.score >= 0.85 ? 'correct' : best.score >= 0.6 ? 'almost' : 'wrong', expected: it.text };
     }
     default:
       throw new Error(`cannot grade ${it.type}`);

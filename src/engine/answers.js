@@ -60,18 +60,36 @@ export const ALMOST_REASON_FA = {
   case: 'حروف بزرگ/کوچک را دقت کن (اسم‌ها در آلمانی با حرف بزرگ شروع می‌شوند).',
   umlaut: 'املای اوملات/ß را دقیق بنویس: ä ö ü ß',
   typo: 'یک حرف اشتباه تایپ شده است.',
+  article: 'خود واژه خوب بود؛ der، die یا das را هم درست و واضح بگو.',
 };
 
-/** Word overlap score 0..1 between recognised speech and the model sentence. */
-export function speechScore(heard, target) {
-  const words = s => looseNormalize(s).split(' ').filter(Boolean);
-  const t = words(target), h = words(heard);
-  if (!t.length) return 0;
-  const pool = [...h];
-  let hit = 0;
-  for (const w of t) {
-    const i = pool.findIndex(x => x === w || (w.length > 4 && levenshtein(x, w) <= 1));
-    if (i >= 0) { hit++; pool.splice(i, 1); }
+const closeness = (a, b) => 1 - levenshtein(a, b) / Math.max(a.length, b.length, 1);
+
+/**
+ * How close recognised speech is to the German text: { score 0..1, words: [{ text, score }] }.
+ * Every word counts by its length. A noun said with the wrong article, or without it, never counts as fully right.
+ */
+export function pronounce(heard, target) {
+  const pool = looseNormalize(heard).split(' ').filter(Boolean);
+  const words = basicNormalize(target).split(' ').filter(Boolean).map(text => ({ text, key: looseNormalize(text), score: 0 }));
+  const all = words.map(w => w.key).join(''), total = all.length;
+  if (!total || !pool.length) return { score: 0, words: words.map(({ text }) => ({ text, score: 0 })) };
+  // "Arbeits Platz" for "Arbeitsplatz": word breaks are the recogniser's business, not the learner's.
+  const whole = closeness(pool.join(''), all);
+  const take = (w, i, score) => { w.score = score; w.done = true; pool.splice(i, 1); };
+  const tokens = [...pool];
+  for (const w of words) { const i = pool.indexOf(w.key); if (i >= 0) take(w, i, 1); }
+  for (const w of words.filter(x => !x.done)) {
+    const best = pool.map((x, i) => [closeness(x, w.key), i]).sort((a, b) => b[0] - a[0])[0];
+    if (best && best[0] >= 0.5) take(w, best[1], best[0]);
   }
-  return hit / t.length;
+  let score = Math.max(whole, words.reduce((n, w) => n + w.score * w.key.length, 0) / total);
+  if (whole === 1) words.forEach(w => { w.score = 1; });
+  let reason;
+  if (words.length === 2 && /^(der|die|das)$/.test(words[0].key) && !tokens.includes(words[0].key) && whole < 1) {
+    words[0].score = 0;
+    score = Math.min(score, 0.84);
+    if (words[1].score >= 0.85) reason = 'article';
+  }
+  return { score, reason, words: words.map(({ text, score: n }) => ({ text, score: n })) };
 }

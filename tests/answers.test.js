@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeText, speechScore } from '../src/engine/answers.js';
+import { gradeText, pronounce } from '../src/engine/answers.js';
 
 test('exact and punctuation-insensitive answers are correct', () => {
   assert.equal(gradeText('Woher kommst du?', 'Woher kommst du').verdict, 'correct');
@@ -22,6 +22,6 @@ test('alternatives are accepted', () => {
   assert.equal(gradeText('Wie geht es dir', ["Wie geht's?", 'Wie geht es dir?']).verdict, 'correct');
 });
 test('speech score counts matching words', () => {
-  assert.equal(speechScore('ich komme aus dem Iran', 'Ich komme aus dem Iran.'), 1);
-  assert.ok(speechScore('ich komme aus', 'Ich komme aus dem Iran.') < 0.7);
+  assert.equal(pronounce('ich komme aus dem Iran', 'Ich komme aus dem Iran.').score, 1);
+  assert.ok(pronounce('ich komme aus', 'Ich komme aus dem Iran.').score < 0.7);
 });

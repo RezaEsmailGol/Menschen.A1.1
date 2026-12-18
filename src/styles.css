@@ -407,3 +407,9 @@ input[type=range] { accent-color: var(--accent); }
   .vocab-list .more { grid-column: 1 / -1; }
   .dictionary li { grid-template-columns: auto auto minmax(0, 1fr) auto auto; } .dictionary li > :not(.word):not(.fa):not(.more) { grid-row: 1 / span 2; } .dictionary .fa { grid-column: 3; grid-row: 2; }
 }
+
+/* ---------- speaking: accuracy ---------- */
+.accuracy { --t: var(--ok); display: flex; align-items: center; gap: 14px; margin: 12px 0; text-align: start; } .accuracy.almost { --t: var(--almost); } .accuracy.bad { --t: var(--bad); }
+.accuracy-num { flex: none; min-width: 3.4em; text-align: center; font-size: 1.25rem; color: var(--t); border: 3px solid var(--t); border-radius: 14px; padding: 6px 8px; } .accuracy p { margin: 0; }
+.accuracy-words { font: 800 1.15rem var(--font-de); text-align: right; } .accuracy-words .ok { color: var(--ok); } .accuracy-words .almost { color: var(--almost); } .accuracy-words .bad { color: var(--bad); text-decoration: underline wavy; text-underline-offset: 5px; }
+.intro-mic { display: grid; justify-items: center; margin: 14px 0; } .session .mic { min-height: 56px; }
