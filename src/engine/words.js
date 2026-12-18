@@ -78,12 +78,14 @@ export function wordLesson(levelId, lesson, words, mem, { pool, random = Math.ra
   const p = pool || lesson.vocab;
   const q = (w, f) => vocabQuestion(levelId, lesson, w, f, p, random);
   const has = (w, f) => [...facetsFor(w), ...extraFacetsFor(w)].includes(f);
+  // Two words to say from memory at the end, unless the microphone is switched off.
+  const spoken = mem.settings?.mic === false ? [] : shuffle(words.filter(w => has(w, 'sprechen')), random).slice(0, 2).map(w => q(w, 'sprechen'));
   if (words.every(w => !isNew(mem, key, w))) {
     // Second and later rounds: no cards, every word one step further.
     const first = words.map(w => q(w, nextFacet(mem, key, w, random)));
     const second = words.filter(w => wordLevel(mem, key, w) >= 2 && has(w, 'spell')).slice(0, 3).map(w => q(w, 'recall'));
     const pairs = pairsCard(levelId, shuffle(words, random).map(w => ({ w, l: lesson })), p, random);
-    return [...shuffle(first, random), ...(pairs ? [pairs] : []), ...second.filter(x => !first.some(y => y.id === x.id))];
+    return [...shuffle(first, random), ...(pairs ? [pairs] : []), ...second.filter(x => !first.some(y => y.id === x.id)), ...spoken];
   }
   const out = [];
   for (let i = 0; i < words.length; i += 3) {
@@ -95,7 +97,7 @@ export function wordLesson(levelId, lesson, words, mem, { pool, random = Math.ra
   out.push(...shuffle(words, random).map((w, i) => q(w, i % 2 ? 'hear' : 'pick')));
   const pairs = pairsCard(levelId, shuffle(words, random).map(w => ({ w, l: lesson })), p, random);
   if (pairs) out.push(pairs);
-  out.push(...shuffle(words, random).map(w => q(w, has(w, 'spell') ? 'spell' : w.article ? 'article' : 'listen')).filter(x => x));
+  out.push(...shuffle(words, random).map(w => q(w, has(w, 'spell') ? 'spell' : w.article ? 'article' : 'listen')).filter(x => x), ...spoken);
   return out;
 }
 

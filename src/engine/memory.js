@@ -7,7 +7,7 @@ export const DAY = 86_400_000;
 export const MAX_MISTAKES = 2000;
 
 export function emptyMemory() {
-  return { version: 2, items: {}, mistakes: [], tags: {}, days: {}, lessons: {}, tests: {}, settings: { ttsRate: 0.85, dailyGoal: 30, showFa: true, sound: true, autoSpeak: true } };
+  return { version: 2, items: {}, mistakes: [], tags: {}, days: {}, lessons: {}, tests: {}, settings: { ttsRate: 0.85, dailyGoal: 30, showFa: true, sound: true, autoSpeak: true, mic: true } };
 }
 
 export function dayKey(ts = Date.now()) {

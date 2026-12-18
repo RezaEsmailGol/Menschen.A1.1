@@ -1,12 +1,26 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { parseGaps } from '../content/schema.js';
-import { shuffle, withArticle } from '../engine/questions.js';
+import { openingSpeech, shuffle, withArticle } from '../engine/questions.js';
 import { digital } from '../engine/time.js';
 import { emojiOf } from '../content/emoji.js';
-import { canListen, listen, say } from '../speech/speech.js';
+import { ALMOST_REASON_FA } from '../engine/answers.js';
+import { getMemory, answer } from '../engine/store.js';
+import { canListen, hush, say } from '../speech/speech.js';
 import { ArticleWord, De, SpeakButton, Word } from './common.jsx';
 import { ClockFace, ItemVisual } from './visuals.jsx';
+import { Accuracy, MicButton, useMic } from './Mic.jsx';
 import { play } from './sound.js';
+
+/** Reads German texts one after the other as soon as they are on screen, and stops when they leave. */
+function useAutoplay(texts) {
+  const all = texts.filter(Boolean).join('\n');
+  useEffect(() => {
+    if (!all) return undefined;
+    let on = true;
+    const t = setTimeout(async () => { for (const text of all.split('\n')) if (!on || !await say(text)) return; }, 120);
+    return () => { on = false; clearTimeout(t); hush(); };
+  }, [all]);
+}
 
 const LATIN = /[A-Za-zÄÖÜäöüß]/;
 const isGerman = t => LATIN.test(String(t || '')) && !/[؀-ۿ]/.test(String(t || ''));
@@ -75,7 +89,6 @@ function Gap({ item, response, setResponse, result, onSubmit }) {
 const typing = e => ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName);
 
 function Choice({ item, response, setResponse, result, onSubmit }) {
-  useEffect(() => { if (item.autoplay) { const t = setTimeout(() => say(item.tts), 200); return () => clearTimeout(t); } }, [item]);
   const choose = i => { setResponse(i); onSubmit(i); };
   // Number keys 1–9 pick an option.
   useEffect(() => {
@@ -195,7 +208,6 @@ function Tiles({ item, response, setResponse, result, onSubmit }) {
 // ---------- set the hands of the clock ----------
 function SetClock({ item, response, setResponse, result }) {
   const t = response || { h: 12, m: 0 };
-  useEffect(() => { if (item.listen) { const k = setTimeout(() => say(item.tts), 250); return () => clearTimeout(k); } }, [item]);
   const move = min => { const total = ((t.h * 60 + t.m + min) % 720 + 720) % 720; setResponse({ h: Math.floor(total / 60) || 12, m: total % 60 }); };
   const wrong = result?.verdict === 'wrong';
   return <div className="setclock">
@@ -305,10 +317,7 @@ function Sort({ item, response, setResponse, result }) {
 // ---------- write ----------
 function Write({ item, response, setResponse, result, onSubmit }) {
   const ref = useRef(null);
-  useEffect(() => {
-    if (!result) ref.current?.focus({ preventScroll: true });
-    if (item.listen && !result) setTimeout(() => say(item.tts), 250);
-  }, [item, result]);
+  useEffect(() => { if (!result) ref.current?.focus({ preventScroll: true }); }, [item, result]);
   const multiline = item.answers.some(a => a.length > 60);
   const Tag = multiline ? 'textarea' : 'input';
   return <div className="write">
@@ -325,43 +334,51 @@ function Write({ item, response, setResponse, result, onSubmit }) {
 }
 
 // ---------- speak ----------
-function Speak({ item, response, setResponse, result, onSubmit }) {
-  const [busy, setBusy] = useState(false);
-  const [interim, setInterim] = useState('');
-  const [error, setError] = useState('');
-  const start = async () => {
-    setBusy(true); setError(''); setInterim('');
-    try {
-      const heard = await listen({ onInterim: setInterim });
-      setResponse({ heard });
-      onSubmit({ heard });
-    } catch (e) {
-      setError(e.message === 'not-allowed' ? 'دسترسی میکروفون داده نشده است.' : 'صدایی شنیده نشد؛ دوباره امتحان کن.');
-    } finally { setBusy(false); }
-  };
+const MAX_TRIES = 3; // recognition slips, so a miss may be said again before it counts
+function Speak({ q, item, setResponse, result, onSubmit, onSkipSpeaking }) {
+  const [miss, setMiss] = useState(null);
+  const tries = useRef(0);
+  const mic = useMic(q, (r, response) => {
+    tries.current += 1;
+    if (r.verdict === 'wrong' && tries.current < MAX_TRIES) { setMiss(r); play('wrong'); return; }
+    setResponse(response);
+    onSubmit(response);
+  });
+  const hidden = item.show && !result;
   return <div className="speak">
-    <div className="q-line"><De className={`q-text ${item.show ? 'big-number' : ''}`}>{item.show && !result ? item.show : item.text}</De>{(!item.show || result) && <SpeakButton text={item.text} />}</div>
-    {canListen() ? <>
-      <button type="button" className={`mic ${busy ? 'on' : ''}`} disabled={busy || Boolean(result)} onClick={start}>
-        {busy ? '🎙️ در حال گوش دادن…' : '🎙️ بگو'}
-      </button>
-      {(interim || response?.heard) && <p className="heard">شنیده شد: <De>{response?.heard || interim}</De></p>}
-      {error && <p className="error">{error}</p>}
-    </> : !result && <div className="self-grade">
-      <p className="muted">مرورگر تشخیص گفتار ندارد؛ جمله را بلند بگو و خودت ارزیابی کن.</p>
+    <div className="q-line">
+      {item.emoji && <span className="q-emoji" aria-hidden>{item.emoji}</span>}
+      {hidden && item.word ? <QText>{item.show}</QText> : <De className={`q-text ${item.show && !item.word ? 'big-number' : ''}`}>{hidden ? item.show : item.text}</De>}
+      {!hidden && <SpeakButton text={item.text} />}
+    </div>
+    {!result && (canListen() ? <>
+      {miss && !mic.busy && <Accuracy r={item.show ? { ...miss, words: [] } : miss} />}
+      <MicButton mic={mic} label={miss ? `دوباره بگو (${tries.current === 1 ? 'دو فرصت' : 'یک فرصت'} مانده)` : 'بگو'} />
+    </> : <div className="self-grade">
+      <p className="muted">این مرورگر تشخیص گفتار ندارد. بلند بگو و خودت ارزیابی کن؛ در Chrome یا Edge دقت خودکار سنجیده می‌شود.</p>
       <div className="options row">
         <button type="button" className="option" onClick={() => onSubmit({ self: true })}>درست گفتم</button>
         <button type="button" className="option" onClick={() => onSubmit({ self: false })}>هنوز نه</button>
       </div>
-    </div>}
+    </div>)}
+    {!result && onSkipSpeaking && <p><button type="button" className="link-btn" onClick={onSkipSpeaking}>الان نمی‌توانم حرف بزنم</button></p>}
   </div>;
 }
 
 // ---------- intro card (new word) ----------
 export function Intro({ q }) {
   const w = q.word;
-  useEffect(() => { const t = setTimeout(() => say(q.tts), 150); return () => clearTimeout(t); }, [q]);
   const emoji = emojiOf(w);
+  const [said, setSaid] = useState(null);
+  const saved = useRef(false);
+  useAutoplay([q.tts, w.example?.de]);
+  const mic = useMic(q.speak, r => {
+    setSaid(r);
+    play(r.verdict === 'wrong' ? 'wrong' : 'right');
+    if (r.verdict === 'wrong' || saved.current) return;
+    saved.current = true; // one good attempt per card is remembered, misses may simply be repeated
+    answer({ id: q.speak.id, lesson: q.lesson, tags: q.speak.tags, verdict: r.verdict, given: r.given, expected: r.expected, prompt: q.speak.prompt });
+  });
   return <div className={`intro ${w.type === 'noun' && w.article ? `is-${w.article}` : ''}`}>
     <p className="intro-label">واژهٔ جدید</p>
     <button type="button" className="intro-card" onClick={() => say(q.tts)} aria-label="پخش تلفظ">
@@ -370,6 +387,11 @@ export function Intro({ q }) {
       <span className="intro-fa">{w.fa}</span>
       <span className="intro-play" aria-hidden>🔊</span>
     </button>
+    {q.speak && canListen() && getMemory().settings.mic !== false && <div className="intro-mic">
+      <MicButton mic={mic} label={said ? 'دوباره بگو' : 'حالا تو بگو'} />
+      {said && !mic.busy && <Accuracy r={said} />}
+      {said?.reason && !mic.busy && <p className="muted">{ALMOST_REASON_FA[said.reason]}</p>}
+    </div>}
     {w.note && <p className="muted">{w.note}</p>}
     {w.example && <div className="example"><De as="p">{w.example.de} <SpeakButton small text={w.example.de} /></De><p>{w.example.fa}</p></div>}
   </div>;
@@ -391,6 +413,8 @@ export function isComplete(q, response) {
 }
 
 export default function QuestionBody(props) {
+  // Questions about a book recording have their own sound.
+  useAutoplay([!props.q.audio && (props.q.item.listen || getMemory().settings.autoSpeak !== false) && openingSpeech(props.q.item)]);
   const R = RENDERERS[props.q.item.type];
   return R ? <R item={props.q.item} {...props} /> : <p>نوع تمرین پشتیبانی نمی‌شود.</p>;
 }

@@ -9,7 +9,7 @@ import { EMOJI, emojiOf, lookAlike } from '../content/emoji.js';
 export const PERSONS = ['ich', 'du', 'er/sie/es', 'wir', 'ihr', 'sie/Sie'];
 export const VOCAB_FACETS = ['meaning', 'recall', 'article', 'plural', 'listen'];
 // Word games: they train the same word but do not count for lesson progress.
-export const EXTRA_FACETS = ['picture', 'pick', 'hear', 'spell', 'satz', 'diktat', 'lesen'];
+export const EXTRA_FACETS = ['picture', 'pick', 'hear', 'spell', 'satz', 'diktat', 'lesen', 'sprechen'];
 
 export function lessonKey(levelId, lesson) { return `${levelId}/${typeof lesson === 'object' ? lesson.id : lesson}`; }
 
@@ -30,11 +30,20 @@ function promptText(item) {
     case 'tf': return item.statement;
     case 'sort': return item.items.map(i => i[0]).join(' · ');
     case 'write': return item.prompt;
-    case 'speak': return item.text;
+    case 'speak': return item.show || item.text;
     case 'tiles': return item.prompt;
     case 'setclock': return item.prompt;
     default: return '';
   }
+}
+
+/** German text that is read aloud as soon as the question appears: wherever a play button is shown. Never an answer. */
+export function openingSpeech(item) {
+  if (item.listen || item.autoplay) return item.tts || '';
+  if (item.type === 'choice') return item.quiet ? '' : item.tts || '';
+  if (item.type === 'setclock') return item.tts || '';
+  if (item.type === 'speak') return item.show ? '' : item.text;
+  return '';
 }
 
 export function base(levelId, lesson, id, item, extra) {
@@ -81,8 +90,9 @@ export function conjugationQuestions(levelId, lesson, verb) {
 
 const ARTICLE_FA = { der: 'مذکر', das: 'خنثی', die: 'مؤنث' };
 
-/** "(ein)hundert" may be written as "hundert" or "einhundert". */
+/** "(ein)hundert" may be written as "hundert" or "einhundert", "Ich heiße … / Ich bin …" as either of the two. */
 function variants(text) {
+  if (text.includes(' / ')) return [text, ...text.split(' / ').filter(x => /\p{L}/u.test(x))];
   if (!/\(\p{L}+\)\p{L}/u.test(text)) return [text];
   return [text.replace(/\((\p{L}+)\)/gu, '$1'), text.replace(/\(\p{L}+\)/gu, '')];
 }
@@ -157,6 +167,9 @@ export function vocabQuestion(levelId, lesson, w, facet, pool = lesson.vocab, ra
     case 'lesen':
       return base(levelId, lesson, id, { type: 'speak', text: w.example?.de || withArticle(w), fa: w.example?.fa || w.fa },
         { tags: ['s:lesen', 's:sprechen'], title, instructionFa: 'بلند بخوان:' });
+    case 'sprechen':
+      return base(levelId, lesson, id, { type: 'speak', text: withArticle(w), show: w.fa, word: true, fa: w.fa, tts: withArticle(w), emoji: emojiOf(w) },
+        { tags: ['s:wortschatz', 's:sprechen'], title, instructionFa: 'به آلمانی چه می‌شود؟ بلند بگو:' });
     default: throw new Error(`unknown facet ${facet}`);
   }
 }
@@ -191,7 +204,7 @@ export function extraFacetsFor(w) {
   if (spellTiles(w.de)) f.push('spell');
   const n = w.example?.de.split(' ').length;
   if (n >= 3 && n <= 9) f.push('satz', 'diktat');
-  if (!/…|\/|\(/.test(w.de)) f.push('lesen');
+  if (!/…|\/|\(/.test(w.de)) f.push('lesen', 'sprechen');
   return f;
 }
 

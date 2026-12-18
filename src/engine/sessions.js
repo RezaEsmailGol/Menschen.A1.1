@@ -1,6 +1,6 @@
 // Builds practice sessions (ordered lists of questions) from the catalog and the memory.
 import { dueIds, openMistakeIds, weakTags, strength } from './memory.js';
-import { exerciseQuestions, drillQuestions, conjugationQuestions, vocabQuestion, facetsFor, lessonKey, shuffle, withArticle } from './questions.js';
+import { extraFacetsFor, exerciseQuestions, drillQuestions, conjugationQuestions, vocabQuestion, facetsFor, lessonKey, shuffle, withArticle } from './questions.js';
 
 const keyOf = id => id.split('/').slice(0, 2).join('/');
 
@@ -21,7 +21,8 @@ export function reviewSession(catalog, mem, { now = Date.now(), limit = 25 } = {
  */
 export function weakSession(catalog, mem, { now = Date.now(), limit = 20, random = Math.random } = {}) {
   const chosen = new Map();
-  const add = q => { if (q && !chosen.has(q.id) && q.type !== 'speak' && chosen.size < limit) chosen.set(q.id, q); };
+  const speaking = mem.settings?.mic !== false;
+  const add = q => { if (q && !chosen.has(q.id) && (q.type !== 'speak' || speaking) && chosen.size < limit) chosen.set(q.id, q); };
   for (const id of openMistakeIds(mem).slice(0, Math.ceil(limit * 0.6))) add(catalog.question(id));
 
   const tags = weakTags(mem).map(t => t.tag).filter(t => !t.startsWith('s:'));
@@ -63,7 +64,9 @@ export function newWordsSession(levelId, lesson, mem, { count = 8, batch = 4, po
 }
 
 export function introCard(levelId, lesson, w) {
-  return { id: `intro:${lessonKey(levelId, lesson)}/${w.id}`, lesson: lessonKey(levelId, lesson), type: 'intro', word: w, tts: withArticle(w), tags: [] };
+  // speak: the same word as a speaking question, for the microphone on the card
+  const speak = extraFacetsFor(w).includes('sprechen') ? vocabQuestion(levelId, lesson, w, 'sprechen') : null;
+  return { id: `intro:${lessonKey(levelId, lesson)}/${w.id}`, lesson: lessonKey(levelId, lesson), type: 'intro', word: w, tts: withArticle(w), speak, tags: [] };
 }
 
 /** Practise already-introduced words of a lesson in all facets, weakest first. */

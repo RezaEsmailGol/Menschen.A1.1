@@ -185,7 +185,8 @@ export function Settings() {
     <section className="card settings">
       <h3>تنظیمات</h3>
       <label className="switch"><input type="checkbox" checked={mem.settings.sound !== false} onChange={e => updateSettings({ sound: e.target.checked })} /> صدای درست و اشتباه</label>
-      <label className="switch"><input type="checkbox" checked={mem.settings.autoSpeak !== false} onChange={e => updateSettings({ autoSpeak: e.target.checked })} /> خواندن خودکار پاسخ آلمانی بعد از هر سؤال</label>
+      <label className="switch"><input type="checkbox" checked={mem.settings.autoSpeak !== false} onChange={e => updateSettings({ autoSpeak: e.target.checked })} /> پخش خودکار تلفظ</label>
+      <label className="switch"><input type="checkbox" checked={mem.settings.mic !== false} onChange={e => updateSettings({ mic: e.target.checked })} /> تمرین تلفظ با میکروفون در درس واژه‌ها</label>
       <label>سرعت تلفظ: {faNum(mem.settings.ttsRate)}
         <input type="range" min="0.5" max="1.2" step="0.05" value={mem.settings.ttsRate} onChange={e => updateSettings({ ttsRate: Number(e.target.value) })} />
       </label>
