@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { catalog } from '../content/index.js';
-import { useMemory, markLessonVisit } from '../engine/store.js';
-import { strength } from '../engine/memory.js';
+import { useMemory, markLessonVisit, markTest } from '../engine/store.js';
 import { lessonKey, phraseQuestions } from '../engine/questions.js';
-import { newWordsSession, vocabPracticeSession, exerciseSession, grammarSession, verbSession, lessonTest, progressOf } from '../engine/sessions.js';
-import { Bar, De, Link, SpeakButton, Word, Empty, faNum, pct } from './common.jsx';
+import { exerciseSession, grammarSession, verbSession, lessonTest, progressOf } from '../engine/sessions.js';
+import { Bar, De, LevelPips, Link, SpeakButton, Word, Empty, faNum, pct } from './common.jsx';
+import { isNew, smartWords, wordChunks, wordLesson, wordLevel } from '../engine/words.js';
+import { GrammarBody } from './GrammarBody.jsx';
 import { useStartSession } from './Session.jsx';
 
 const TABS = [
@@ -56,13 +57,21 @@ export default function LessonPage({ levelId, n, tab = '' }) {
   </div>;
 }
 
+/** The next words of the lesson that have not been met yet. */
+function nextNewWords(levelId, lesson, mem) {
+  const key = lessonKey(levelId, lesson);
+  const chunk = wordChunks(lesson).find(c => c.some(w => isNew(mem, key, w))) || [];
+  return wordLesson(levelId, lesson, chunk.filter(w => isNew(mem, key, w)), mem, { pool: catalog.pool(levelId, lesson.id) });
+}
+
 function Overview({ levelId, lesson, base }) {
   const mem = useMemory();
   const start = useStartSession();
   const key = lessonKey(levelId, lesson);
   const ids = useMemo(() => sectionIds(key, lesson), [key, lesson]);
   const p = Object.fromEntries(Object.entries(ids).map(([k, v]) => [k, progressOf(v, mem)]));
-  const newWords = lesson.vocab.filter(w => !mem.items[`${key}/v/${w.id}/meaning`]).length;
+  const newWords = lesson.vocab.filter(w => isNew(mem, key, w)).length;
+  const test = () => start(`آزمون درس ${lesson.id}`, lessonTest(levelId, lesson, { pool: catalog.pool(levelId, lesson.id) }), { requeue: false, onFinish: s => markTest(key, s) });
   const open = ids.all.filter(id => mem.items[id]?.open).length;
   const sections = [
     ['wortschatz', 'واژگان', `${faNum(lesson.vocab.length)} واژه`, p.vocab],
@@ -71,11 +80,11 @@ function Overview({ levelId, lesson, base }) {
     ['ab', 'کتاب کار (AB)', `${faNum(lesson.exercises.filter(e => e.book === 'AB').length)} تمرین`, p.ab],
     ['kommunikation', 'مکالمه', `${faNum((lesson.phrases || []).length)} عبارت`, p.phrases],
   ];
-  const step = newWords > 0 ? { label: `یادگیری ${faNum(Math.min(8, newWords))} واژهٔ جدید`, run: () => start('واژه‌های جدید', newWordsSession(levelId, lesson, mem, { pool: catalog.pool(levelId, lesson.id) })) }
+  const step = newWords > 0 ? { label: `یادگیری واژه‌های جدید (${faNum(newWords)} مانده)`, run: () => start('واژه‌های جدید', nextNewWords(levelId, lesson, mem)) }
     : p.grammar.done < 0.6 ? { label: 'تمرین گرامر این درس', href: `${base}/grammatik` }
     : p.kb.done < 0.8 ? { label: 'تمرین‌های کتاب درسی', href: `${base}/kb` }
     : p.ab.done < 0.8 ? { label: 'تمرین‌های کتاب کار', href: `${base}/ab` }
-    : { label: 'آزمون درس', run: () => start(`آزمون درس ${lesson.id}`, lessonTest(levelId, lesson, { pool: catalog.pool(levelId, lesson.id) })) };
+    : { label: 'آزمون درس', run: test };
   return <section>
     <div className="card next-step">
       <div>
@@ -98,7 +107,7 @@ function Overview({ levelId, lesson, base }) {
       <h3>در پایان این درس می‌توانی:</h3>
       <ul className="goals">{lesson.goalsFa.map((g, i) => <li key={i}>{g}</li>)}</ul>
       <p className="muted">صفحه‌های کتاب درسی: {faNum(lesson.pages.kb[0])}–{faNum(lesson.pages.kb[1])}{lesson.pages.ab ? ` · کتاب کار: ${faNum(lesson.pages.ab[0])}–${faNum(lesson.pages.ab[1])}` : ''}</p>
-      <button type="button" className="btn secondary" onClick={() => start(`آزمون درس ${lesson.id}`, lessonTest(levelId, lesson, { pool: catalog.pool(levelId, lesson.id) }))}>آزمون درس</button>
+      <button type="button" className="btn secondary" onClick={test}>آزمون درس{mem.tests?.[key] ? `، بهترین ${pct(mem.tests[key].best)}` : ''}</button>
     </div>
   </section>;
 }
@@ -109,7 +118,7 @@ function Vocab({ levelId, lesson }) {
   const [filter, setFilter] = useState('');
   const key = lessonKey(levelId, lesson);
   const pool = catalog.pool(levelId, lesson.id);
-  const fresh = lesson.vocab.filter(w => !mem.items[`${key}/v/${w.id}/meaning`]).length;
+  const fresh = lesson.vocab.filter(w => isNew(mem, key, w)).length;
   const groups = useMemo(() => {
     const g = new Map();
     for (const w of lesson.vocab) {
@@ -120,16 +129,12 @@ function Vocab({ levelId, lesson }) {
     }
     return [...g];
   }, [lesson, filter]);
-  const wordStrength = w => {
-    const ss = ['meaning', 'recall', 'article', 'plural'].map(f => mem.items[`${key}/v/${w.id}/${f}`]).filter(Boolean);
-    return ss.length ? ss.reduce((s, it) => s + strength(it), 0) / ss.length : null;
-  };
   return <section>
     <div className="actions">
-      <button type="button" className="btn" disabled={!fresh} onClick={() => start('واژه‌های جدید', newWordsSession(levelId, lesson, mem, { pool }))}>
+      <button type="button" className="btn" disabled={!fresh} onClick={() => start('واژه‌های جدید', nextNewWords(levelId, lesson, mem))}>
         یادگیری واژه‌های جدید {fresh ? `(${faNum(fresh)} باقی‌مانده)` : '✓'}
       </button>
-      <button type="button" className="btn secondary" disabled={fresh === lesson.vocab.length} onClick={() => start('تمرین واژگان', vocabPracticeSession(levelId, lesson, mem, { pool }))}>تمرین واژه‌های خوانده‌شده</button>
+      <button type="button" className="btn secondary" disabled={fresh === lesson.vocab.length} onClick={() => start('تمرین واژگان', smartWords(levelId, lesson.vocab.map(w => ({ l: lesson, w, key })), mem, { pool, limit: 20 }))}>تمرین واژه‌های خوانده‌شده</button>
     </div>
     <input className="search" type="search" placeholder="جست‌وجو در واژه‌ها…" value={filter} onChange={e => setFilter(e.target.value)} />
     <p className="legend"><span className="article art-der">der</span> مذکر · <span className="article art-das">das</span> خنثی · <span className="article art-die">die</span> مؤنث</p>
@@ -137,13 +142,12 @@ function Vocab({ levelId, lesson }) {
       <De as="h3">{g}</De>
       <ul className="vocab-list">
         {words.map(w => {
-          const s = wordStrength(w);
           return <li key={w.id}>
-            <span className={`dot ${s === null ? 'new' : s > 0.6 ? 'strong' : s > 0.25 ? 'mid' : 'weak'}`} title={s === null ? 'هنوز تمرین نشده' : `تسلط ${pct(s)}`} />
+            <LevelPips level={wordLevel(mem, key, w)} />
             <Word w={w} />
             <span className="fa">{w.fa}</span>
             <SpeakButton small text={w.type === 'noun' && w.article ? `${w.article} ${w.de}` : w.de} />
-            {(w.example || w.note) && <details className="more"><summary aria-label="بیشتر">…</summary>
+            {(w.example || w.note) && <details className="more"><summary>{w.example ? 'مثال' : 'نکته'}</summary>
               {w.note && <p className="muted">{w.note}</p>}
               {w.example && <><De as="p">{w.example.de}</De><p className="muted">{w.example.fa}</p></>}
             </details>}
@@ -161,21 +165,13 @@ function Grammar({ levelId, lesson }) {
   return <section>
     {lesson.grammar.map(g => {
       const prog = progressOf(g.drills.map((_, i) => `${key}/g/${g.id}/${i}`), mem);
-      return <article key={g.id} className="card grammar">
+      return <article key={g.id} id={g.id} className="card grammar">
         <header className="grammar-head">
-          <div><De as="h3">{g.title}</De><p className="muted">{g.titleFa}</p></div>
+          <div><De as="h3">{g.title}</De><p className="muted">{g.titleFa}</p>{g.kurs && <Link to="/kurs" className="mini-tag">کلاس استاد</Link>}</div>
           <button type="button" className="btn small" onClick={() => start(g.titleFa, grammarSession(levelId, lesson, g))}>تمرین ({faNum(g.drills.length)})</button>
         </header>
         <Bar value={prog.done} label={g.titleFa} />
-        {g.explainFa.map((para, i) => <p key={i} className="explain-p">{para}</p>)}
-        {(g.tables || []).map((t, i) => <div className="table-wrap" key={i}><table dir="ltr" lang="de">
-          <thead><tr>{t.head.map((h, k) => <th key={k}>{h}</th>)}</tr></thead>
-          <tbody>{t.rows.map((r, k) => <tr key={k}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
-        </table></div>)}
-        {g.examples?.length > 0 && <ul className="examples">
-          {g.examples.map((ex, i) => <li key={i}><De>{ex.de}</De><SpeakButton small text={ex.de} /><span className="muted">{ex.fa}</span></li>)}
-        </ul>}
-        {g.tipsFa?.length > 0 && <div className="tips">{g.tipsFa.map((t, i) => <p key={i}>⚠️ {t}</p>)}</div>}
+        <GrammarBody g={g} />
       </article>;
     })}
     {lesson.verbs?.length > 0 && <article className="card grammar">

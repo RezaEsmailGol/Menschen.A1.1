@@ -6,10 +6,13 @@ const routeListeners = new Set();
 const currentPath = () => decodeURI(window.location.pathname).replace(/\/+$/, '') || '/';
 window.addEventListener('popstate', () => routeListeners.forEach(l => l()));
 export function navigate(to) {
-  if (to === currentPath()) return;
-  window.history.pushState(null, '', to);
-  window.scrollTo(0, 0);
-  routeListeners.forEach(l => l());
+  const [path, hash] = to.split('#');
+  if (path !== currentPath()) {
+    window.history.pushState(null, '', to);
+    window.scrollTo(0, 0);
+    routeListeners.forEach(l => l());
+  }
+  if (hash) requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView()));
 }
 export function usePath() {
   return useSyncExternalStore(cb => { routeListeners.add(cb); return () => routeListeners.delete(cb); }, currentPath);
@@ -39,6 +42,18 @@ export function Word({ w, showPlural = true }) {
     <b>{w.de}</b>
     {showPlural && w.type === 'noun' && w.plural && <span className="plural">, {w.plural.replace(/^die /, '')}</span>}
   </De>;
+}
+
+/** Colours a leading article: "die Frau". `as` = the text component to use. */
+export function ArticleWord({ children, as: Tag = De, className }) {
+  const m = typeof children === 'string' && /^(der|das|die)( .+)?$/.exec(children);
+  if (!m) return <Tag className={className}>{children}</Tag>;
+  return <De className={className}><span className={`article ${ARTICLE_CLASS[m[1]]}`}>{m[1]}</span>{m[2]}</De>;
+}
+
+/** Word level 0–5 as five small steps. */
+export function LevelPips({ level }) {
+  return <span className={`pips lv-${level}`} role="img" aria-label={`سطح ${faNum(level)} از ۵`}>{[1, 2, 3, 4, 5].map(i => <i key={i} className={i <= level ? 'on' : ''} />)}</span>;
 }
 
 export function Bar({ value, label, tone = 'accent' }) {

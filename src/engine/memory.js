@@ -7,7 +7,7 @@ export const DAY = 86_400_000;
 export const MAX_MISTAKES = 2000;
 
 export function emptyMemory() {
-  return { version: 2, items: {}, mistakes: [], tags: {}, days: {}, lessons: {}, settings: { ttsRate: 0.85, dailyGoal: 30, showFa: true } };
+  return { version: 2, items: {}, mistakes: [], tags: {}, days: {}, lessons: {}, tests: {}, settings: { ttsRate: 0.85, dailyGoal: 30, showFa: true, sound: true, autoSpeak: true } };
 }
 
 export function dayKey(ts = Date.now()) {
@@ -121,6 +121,9 @@ export function strength(item) {
   if (item.open) return 0.1;
   return Math.min(1, (item.interval || 0) / 21 + (item.streak ? 0.15 : 0));
 }
+
+/** 10 points per right answer; derived, so old progress counts too. */
+export function xpOf(mem) { return Object.values(mem.days).reduce((s, d) => s + (d.correct || 0), 0) * 10; }
 
 export function streakDays(mem, now = Date.now()) {
   let n = 0;

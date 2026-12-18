@@ -37,8 +37,8 @@ export function levenshtein(a, b) {
   return prev[b.length];
 }
 
-/** Grade one answer against one or more accepted answers. */
-export function gradeText(given, accepted) {
+/** Grade one answer against one or more accepted answers. typo: false where a single letter is what the question is about. */
+export function gradeText(given, accepted, { typo = true } = {}) {
   const list = (Array.isArray(accepted) ? accepted : [accepted]).filter(a => String(a ?? '').trim());
   const g = basicNormalize(given);
   if (!g) return { verdict: 'wrong', expected: list[0] ?? '', reason: 'empty' };
@@ -49,7 +49,7 @@ export function gradeText(given, accepted) {
     if (looseNormalize(a) === looseNormalize(g)) return { verdict: 'almost', expected: a, reason: 'umlaut' };
   }
   // One typo is tolerated for longer answers (not for short grammar endings like "st").
-  for (const a of list) {
+  if (typo) for (const a of list) {
     const la = looseNormalize(a), lg = looseNormalize(g);
     if (la.length >= 6 && levenshtein(la, lg) === 1) return { verdict: 'almost', expected: a, reason: 'typo' };
   }
