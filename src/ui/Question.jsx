@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { parseGaps } from '../content/schema.js';
-import { shuffle } from '../engine/questions.js';
+import { shuffle, withArticle } from '../engine/questions.js';
+import { digital } from '../engine/time.js';
+import { emojiOf } from '../content/emoji.js';
 import { canListen, listen, say } from '../speech/speech.js';
-import { De, SpeakButton, Word } from './common.jsx';
+import { ArticleWord, De, SpeakButton, Word } from './common.jsx';
+import { ClockFace, ItemVisual } from './visuals.jsx';
+import { play } from './sound.js';
 
 const LATIN = /[A-Za-zÄÖÜäöüß]/;
 const isGerman = t => LATIN.test(String(t || '')) && !/[؀-ۿ]/.test(String(t || ''));
@@ -42,9 +46,9 @@ function Gap({ item, response, setResponse, result, onSubmit }) {
   const set = (i, v) => { const next = [...values]; next[i] = v; setResponse(next); };
   let gi = -1;
   return <div className="gap-block">
-    <De as="p" className="gap-text">
+    <De as={item.layout === 'lines' ? 'div' : 'p'} className={`gap-text ${item.layout || ''}`}>
       {parts.map((p, k) => {
-        if (!p.gap) return <span key={k}>{p.text}</span>;
+        if (!p.gap) return <span key={k}>{item.layout === 'lines' ? p.text.trim() : p.text}</span>;
         const i = ++gi;
         const r = result?.perGap?.[i];
         const size = Math.max(3, ...p.gap.map(a => a.length)) + 1;
@@ -68,19 +72,46 @@ function Gap({ item, response, setResponse, result, onSubmit }) {
 }
 
 // ---------- choice ----------
+const typing = e => ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName);
+
 function Choice({ item, response, setResponse, result, onSubmit }) {
+  useEffect(() => { if (item.autoplay) { const t = setTimeout(() => say(item.tts), 200); return () => clearTimeout(t); } }, [item]);
+  const choose = i => { setResponse(i); onSubmit(i); };
+  // Number keys 1–9 pick an option.
+  useEffect(() => {
+    if (result) return undefined;
+    const onKey = e => { const i = Number(e.key) - 1; if (!typing(e) && !e.ctrlKey && !e.metaKey && !e.altKey && i >= 0 && i < item.options.length) { e.preventDefault(); choose(i); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  const short = item.options.length <= 4 && item.options.every(o => o.length < 8);
   return <div>
-    <div className="q-line">
-      <Text className="q-text">{item.q}</Text>
-      {item.tts && <SpeakButton text={item.tts} />}
-    </div>
-    <div className={`options ${item.options.length <= 3 && item.options.every(o => o.length < 6) ? 'row' : ''}`}>
+    <ItemVisual visual={item.visual} />
+    {item.listen
+      ? <ListenButtons text={item.tts} reveal={result && item.q} />
+      : <div className="q-line">
+        {item.emoji && <span className="q-emoji" aria-hidden>{item.emoji}</span>}
+        <QText>{item.q}</QText>
+        {item.tts && !item.quiet && <SpeakButton text={item.tts} />}
+      </div>}
+    <div className={`options ${item.cards ? 'cards' : short ? 'row' : ''}`}>
       {item.options.map((o, i) => {
         const state = result ? (i === item.answer ? 'v-correct' : i === response ? 'v-wrong' : 'dim') : response === i ? 'picked' : '';
-        return <button key={i} type="button" className={`option ${state}`} disabled={Boolean(result)}
-          onClick={() => { setResponse(i); onSubmit(i); }}><Text>{o}</Text></button>;
+        return <button key={i} type="button" className={`option ${state}`} disabled={Boolean(result)} onClick={() => choose(i)}>
+          <kbd aria-hidden>{i + 1}</kbd><ArticleWord as={Text}>{o}</ArticleWord></button>;
       })}
     </div>
+  </div>;
+}
+
+/** German question text; a leading der/das/die gets its colour. */
+function QText({ children }) { return <ArticleWord as={Text} className="q-text">{children}</ArticleWord>; }
+
+function ListenButtons({ text, reveal }) {
+  return <div className="listen-row">
+    <button type="button" className="big-play" onClick={() => say(text)} aria-label="پخش دوباره">🔊</button>
+    <button type="button" className="big-play slow" onClick={() => say(text, { rate: 0.55 })} aria-label="پخش آهسته">🐢</button>
+    {reveal && <QText>{reveal}</QText>}
   </div>;
 }
 
@@ -109,6 +140,7 @@ function Order({ item, response, setResponse, result }) {
   const picked = Array.isArray(response) ? response : [];
   const used = new Set(picked);
   return <div className="order">
+    {item.prompt && <div className="q-line"><QText>{item.prompt}</QText></div>}
     <div className={`order-line ${result ? `v-${result.verdict}` : ''}`} dir="ltr">
       {picked.length === 0 && <span className="muted">کلمه‌ها را به ترتیب درست انتخاب کن</span>}
       {picked.map((k, i) => <button key={i} type="button" className="chip on" disabled={Boolean(result)}
@@ -121,9 +153,100 @@ function Order({ item, response, setResponse, result }) {
   </div>;
 }
 export const orderResponseToWords = (item, response) => {
-  const ws = item.words || item.answer.split(' ');
+  const ws = item.tiles || item.words || item.answer.split(' ');
   return (response || []).map(i => ws[i]);
 };
+
+// ---------- spell a word with tiles ----------
+function Tiles({ item, response, setResponse, result, onSubmit }) {
+  const tiles = useMemo(() => {
+    let s = shuffle(item.tiles.map((t, i) => ({ t, i })));
+    for (let k = 0; k < 5 && s.map(x => x.t).join('') === item.tiles.join(''); k++) s = shuffle(s);
+    return s;
+  }, [item]);
+  const picked = Array.isArray(response) ? response : [];
+  const used = new Set(picked);
+  const letters = item.tiles.every(t => t.length === 1);
+  useEffect(() => {
+    if (result) return undefined;
+    const onKey = e => {
+      if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Backspace') { e.preventDefault(); setResponse(picked.slice(0, -1)); return; }
+      if (e.key === 'Enter' && picked.length === item.tiles.length && e.target?.tagName !== 'BUTTON') { e.preventDefault(); onSubmit(); return; }
+      const free = letters && e.key.length === 1 && (tiles.find(x => !used.has(x.i) && x.t === e.key) || tiles.find(x => !used.has(x.i) && x.t.toLowerCase() === e.key.toLowerCase()));
+      if (free) { e.preventDefault(); setResponse([...picked, free.i]); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  return <div className="tiles">
+    <div className="q-line">{item.emoji && <span className="q-emoji" aria-hidden>{item.emoji}</span>}<QText>{item.prompt}</QText></div>
+    <div className={`tile-line ${result ? `v-${result.verdict}` : ''}`} dir="ltr" lang="de">
+      {item.lead && <span className={`article art-${item.lead}`}>{item.lead}</span>}
+      {picked.map((k, i) => <button key={k} type="button" className="tile" disabled={Boolean(result)} onClick={() => setResponse(picked.filter((_, j) => j !== i))}>{item.tiles[k]}</button>)}
+      {!picked.length && <span className="muted" dir="rtl" lang="fa">حرف‌ها را به ترتیب بزن</span>}
+    </div>
+    <div className="tile-bank" dir="ltr" lang="de">
+      {tiles.map(x => <button key={x.i} type="button" className="tile" disabled={used.has(x.i) || Boolean(result)} onClick={() => { play('tap'); setResponse([...picked, x.i]); }}>{x.t}</button>)}
+    </div>
+  </div>;
+}
+
+// ---------- set the hands of the clock ----------
+function SetClock({ item, response, setResponse, result }) {
+  const t = response || { h: 12, m: 0 };
+  useEffect(() => { if (item.listen) { const k = setTimeout(() => say(item.tts), 250); return () => clearTimeout(k); } }, [item]);
+  const move = min => { const total = ((t.h * 60 + t.m + min) % 720 + 720) % 720; setResponse({ h: Math.floor(total / 60) || 12, m: total % 60 }); };
+  const wrong = result?.verdict === 'wrong';
+  return <div className="setclock">
+    {item.listen ? <ListenButtons text={item.tts} reveal={result && item.prompt} /> : <div className="q-line"><QText>{item.prompt}</QText><SpeakButton text={item.tts} /></div>}
+    <div className="clock-pair">
+      <figure className={result ? `v-${result.verdict}` : ''}>
+        <ClockFace h={t.h} m={t.m} size={wrong ? 170 : 240} onChange={result ? undefined : (h, m) => setResponse({ h: h % 12 || 12, m })} />
+        {wrong && <figcaption>ساعت تو</figcaption>}
+      </figure>
+      {wrong && <figure className="v-correct"><ClockFace h={item.h} m={item.m} size={170} /><figcaption>ساعت درست</figcaption></figure>}
+    </div>
+    {!result && <div className="clock-steps" dir="ltr">
+      <button type="button" className="chip" onClick={() => move(-60)}>−1 h</button><button type="button" className="chip" onClick={() => move(-5)}>−5 min</button>
+      <output className="clock-digital">{digital(t.h, t.m)}</output>
+      <button type="button" className="chip" onClick={() => move(5)}>+5 min</button><button type="button" className="chip" onClick={() => move(60)}>+1 h</button>
+    </div>}
+  </div>;
+}
+
+// ---------- find the pairs (several words at once) ----------
+export function Pairs({ q, result, onDone }) {
+  const left = useMemo(() => shuffle(q.words.map((x, i) => i)), [q]);
+  const right = useMemo(() => shuffle(q.words.map((x, i) => i)), [q]);
+  const [sel, setSel] = useState(null); // { side, i }
+  const [found, setFound] = useState([]);
+  const [bad, setBad] = useState(null);
+  const missed = useRef(new Map());
+  const tap = (side, i) => {
+    if (found.includes(i) || result) return;
+    if (side === 'de') say(withArticle(q.words[i].w));
+    if (!sel || sel.side === side) { setSel({ side, i }); setBad(null); return; }
+    if (sel.i === i) {
+      const next = [...found, i];
+      setFound(next); setSel(null); play('right');
+      if (next.length === q.words.length) onDone(q.words.map((x, k) => ({ q: x.q, given: missed.current.get(k) })));
+      return;
+    }
+    const de = side === 'de' ? i : sel.i, fa = side === 'de' ? sel.i : i;
+    if (!missed.current.has(de)) missed.current.set(de, q.words[fa].w.fa);
+    play('wrong'); setBad({ de, fa }); setSel(null);
+    setTimeout(() => setBad(b => (b?.de === de && b?.fa === fa ? null : b)), 600);
+  };
+  const cls = (side, i) => `option ${found.includes(i) ? 'found' : sel?.side === side && sel.i === i ? 'picked' : bad?.[side] === i ? 'v-wrong shake' : ''}`;
+  return <div>
+    <h2 className="instr-fa">جفت‌ها را پیدا کن</h2>
+    <div className="pairs">
+      <div>{right.map(i => <button key={i} type="button" className={cls('fa', i)} disabled={found.includes(i)} onClick={() => tap('fa', i)}>{q.words[i].w.fa}</button>)}</div>
+      <div>{left.map(i => <button key={i} type="button" className={cls('de', i)} disabled={found.includes(i)} onClick={() => tap('de', i)}><ArticleWord as={De}>{withArticle(q.words[i].w)}</ArticleWord></button>)}</div>
+    </div>
+  </div>;
+}
 
 // ---------- match ----------
 function Match({ item, response, setResponse, result }) {
@@ -189,15 +312,15 @@ function Write({ item, response, setResponse, result, onSubmit }) {
   const multiline = item.answers.some(a => a.length > 60);
   const Tag = multiline ? 'textarea' : 'input';
   return <div className="write">
+    <ItemVisual visual={item.visual} />
     {item.listen
-      ? <div className="q-line"><button type="button" className="big-play" onClick={() => say(item.tts)}>🔊 دوباره پخش کن</button>
-        <button type="button" className="link-btn" onClick={() => say(item.tts, { rate: 0.6 })}>آهسته</button></div>
-      : <div className="q-line"><Text className="q-text">{item.prompt}</Text></div>}
+      ? <ListenButtons text={item.tts} />
+      : <div className="q-line">{item.emoji && <span className="q-emoji" aria-hidden>{item.emoji}</span>}<QText>{item.prompt}</QText></div>}
     <Tag {...inputProps} ref={ref} className={`write-input ${result ? `v-${result.verdict}` : ''}`} rows={multiline ? 3 : undefined}
-      value={response || ''} disabled={Boolean(result)} placeholder="پاسخ به آلمانی…"
+      value={response || ''} disabled={Boolean(result)} inputMode={item.digits ? 'decimal' : undefined} placeholder={item.digits ? '0 … 9' : 'پاسخ به آلمانی…'}
       onChange={e => setResponse(e.target.value)}
       onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSubmit(); } }} />
-    {!result && <UmlautKeys />}
+    {!result && !item.digits && <UmlautKeys />}
   </div>;
 }
 
@@ -217,7 +340,7 @@ function Speak({ item, response, setResponse, result, onSubmit }) {
     } finally { setBusy(false); }
   };
   return <div className="speak">
-    <div className="q-line"><De className="q-text">{item.text}</De><SpeakButton text={item.text} /></div>
+    <div className="q-line"><De className={`q-text ${item.show ? 'big-number' : ''}`}>{item.show && !result ? item.show : item.text}</De>{(!item.show || result) && <SpeakButton text={item.text} />}</div>
     {canListen() ? <>
       <button type="button" className={`mic ${busy ? 'on' : ''}`} disabled={busy || Boolean(result)} onClick={start}>
         {busy ? '🎙️ در حال گوش دادن…' : '🎙️ بگو'}
@@ -237,22 +360,29 @@ function Speak({ item, response, setResponse, result, onSubmit }) {
 // ---------- intro card (new word) ----------
 export function Intro({ q }) {
   const w = q.word;
-  useEffect(() => { say(q.tts); }, [q]);
-  return <div className="intro">
-    <div className="intro-word"><Word w={w} /><SpeakButton text={q.tts} /></div>
-    <p className="intro-fa">{w.fa}</p>
+  useEffect(() => { const t = setTimeout(() => say(q.tts), 150); return () => clearTimeout(t); }, [q]);
+  const emoji = emojiOf(w);
+  return <div className={`intro ${w.type === 'noun' && w.article ? `is-${w.article}` : ''}`}>
+    <p className="intro-label">واژهٔ جدید</p>
+    <button type="button" className="intro-card" onClick={() => say(q.tts)} aria-label="پخش تلفظ">
+      {emoji && <span className="intro-emoji" aria-hidden>{emoji}</span>}
+      <span className="intro-word"><Word w={w} /></span>
+      <span className="intro-fa">{w.fa}</span>
+      <span className="intro-play" aria-hidden>🔊</span>
+    </button>
     {w.note && <p className="muted">{w.note}</p>}
-    {w.example && <div className="example"><De as="p">{w.example.de}</De><p>{w.example.fa}</p></div>}
+    {w.example && <div className="example"><De as="p">{w.example.de} <SpeakButton small text={w.example.de} /></De><p>{w.example.fa}</p></div>}
   </div>;
 }
 
-const RENDERERS = { gap: Gap, choice: Choice, tf: TrueFalse, order: Order, match: Match, sort: Sort, write: Write, speak: Speak };
+const RENDERERS = { gap: Gap, choice: Choice, tf: TrueFalse, order: Order, match: Match, sort: Sort, write: Write, speak: Speak, tiles: Tiles, setclock: SetClock };
 
 export function isComplete(q, response) {
   const it = q.item;
   switch (it.type) {
     case 'gap': return Array.isArray(response) && response.filter(v => String(v || '').trim()).length === parseGaps(it.text).filter(p => p.gap).length;
     case 'order': return Array.isArray(response) && response.length === (it.words || it.answer.split(' ')).length;
+    case 'tiles': return Array.isArray(response) && response.length === it.tiles.length;
     case 'match': return Array.isArray(response) && response.every(v => v !== null);
     case 'sort': return Array.isArray(response) && response.every(v => v !== null);
     case 'write': return String(response || '').trim().length > 0;

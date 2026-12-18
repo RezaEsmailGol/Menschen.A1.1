@@ -56,6 +56,12 @@ export function markLessonVisit(lessonKey) {
   setMemory({ ...state, lastLesson: lessonKey, lessons: { ...state.lessons, [lessonKey]: { ...(state.lessons[lessonKey] || {}), visited: Date.now() } } });
 }
 
+/** Keep the result of a test. `name` = a lesson key or the name of a trainer; `score` 0..1. */
+export function markTest(name, score) {
+  const old = state.tests?.[name];
+  setMemory({ ...state, tests: { ...state.tests, [name]: { best: Math.max(old?.best || 0, score), last: score, at: Date.now(), count: (old?.count || 0) + 1 } } });
+}
+
 export function subscribe(listener) {
   listeners.add(listener);
   return () => listeners.delete(listener);

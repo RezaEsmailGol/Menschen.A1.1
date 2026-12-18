@@ -11,14 +11,16 @@ import { gradeQuestion } from '../src/engine/grade.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const contentDir = path.join(here, '..', 'src', 'content');
 const byLevel = {};
+const kursByLevel = {};
 for (const level of LEVELS) {
   const dir = path.join(contentDir, level.id);
   if (!existsSync(dir)) continue;
+  if (existsSync(path.join(dir, 'kurs.js'))) kursByLevel[level.id] = (await import(pathToFileURL(path.join(dir, 'kurs.js')).href)).default;
   for (const f of readdirSync(dir).filter(f => /^lesson-\d+\.js$/.test(f))) {
     (byLevel[level.id] ||= []).push((await import(pathToFileURL(path.join(dir, f)).href)).default);
   }
 }
-const catalog = buildCatalog(LEVELS, byLevel);
+const catalog = buildCatalog(LEVELS, byLevel, kursByLevel);
 
 test('every lesson listed in levels.js exists and validates', () => {
   for (const level of LEVELS) for (const m of level.modules) for (const n of m.lessons) {
@@ -40,8 +42,10 @@ test('every question builds and its own expected answer grades as correct', () =
       order: () => it.answer.split(' '),
       match: () => it.pairs.map((_, i) => i),
       sort: () => it.items.map(x => x[1]),
-      write: () => it.answers[0],
+      write: () => it.answers.at(-1),
       speak: () => ({ heard: it.text }),
+      tiles: () => it.tiles,
+      setclock: () => ({ h: it.h, m: it.m }),
     }[it.type]();
     assert.equal(gradeQuestion(q, perfect).verdict, 'correct', `${id}: ${JSON.stringify(perfect)}`);
     n++;

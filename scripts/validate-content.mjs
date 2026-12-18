@@ -1,19 +1,22 @@
 // Validates every lesson module: node scripts/validate-content.mjs [level] [lessonNumber]
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { validateLesson } from '../src/content/schema.js';
+import { mergeKurs } from '../src/content/registry.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'content');
 const [onlyLevel, onlyLesson] = process.argv.slice(2);
 let failed = 0, checked = 0;
 for (const level of readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name)) {
   if (onlyLevel && level !== onlyLevel) continue;
+  const kursFile = path.join(root, level, 'kurs.js');
+  const kurs = existsSync(kursFile) ? (await import(pathToFileURL(kursFile).href)).default : {};
   for (const file of readdirSync(path.join(root, level)).filter(f => /^lesson-\d+\.js$/.test(f)).sort()) {
     const n = Number(file.match(/\d+/)[0]);
     if (onlyLesson && n !== Number(onlyLesson)) continue;
     const mod = await import(pathToFileURL(path.join(root, level, file)).href);
-    const lesson = mod.default;
+    const lesson = mergeKurs(mod.default, kurs[n]);
     const errors = validateLesson(lesson, level);
     if (lesson?.id !== n) errors.push(`${file}: id ${lesson?.id} does not match file name`);
     checked++;

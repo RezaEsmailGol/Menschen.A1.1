@@ -25,8 +25,14 @@ export const GRAMMAR_TAGS = Object.freeze({
   // Lektion 6
   'g:plural': { lesson: 'a1.1/6', de: 'Singular – Plural', fa: 'مفرد و جمع اسم‌ها' },
   'g:akkusativ': { lesson: 'a1.1/6', de: 'Akkusativ', fa: 'حالت مفعولی (Akkusativ)' },
+  'g:akk-pronomen': { lesson: 'a1.1/6', de: 'Personalpronomen im Akkusativ', fa: 'ضمیر مفعولی (mich, dich, ihn …)' },
+  'g:praep-akk': { lesson: 'a1.1/6', de: 'für, ohne, gegen, um, durch + Akkusativ', fa: 'حروف اضافه با Akkusativ' },
+  'g:wohin': { lesson: 'a1.1/6', de: 'Wohin? in + Akkusativ, nach', fa: 'به کجا؟ (in + Akk یا nach)' },
   // Lektion 7
   'g:modalverb-koennen': { lesson: 'a1.1/7', de: 'Modalverb können', fa: 'فعل کمکی können' },
+  'g:modalverb-wollen': { lesson: 'a1.1/7', de: 'Modalverben wollen, möchten', fa: 'فعل‌های وجهی wollen و möchten' },
+  'g:verb-unregelmaessig': { lesson: 'a1.1/7', de: 'unregelmäßige Verben', fa: 'صرف فعل‌های بی‌قاعده' },
+  'g:haeufigkeit': { lesson: 'a1.1/7', de: 'Wie oft? jeden, jede, jedes', fa: 'قید تکرار و صرف jed-' },
   'g:satzklammer': { lesson: 'a1.1/7', de: 'Satzklammer', fa: 'قاب جمله (Satzklammer)' },
   // Lektion 8
   'g:verbposition': { lesson: 'a1.1/8', de: 'Verbposition im Satz', fa: 'جایگاه فعل در جمله' },
@@ -39,9 +45,11 @@ export const GRAMMAR_TAGS = Object.freeze({
   'g:trennbare-verben': { lesson: 'a1.1/10', de: 'trennbare Verben', fa: 'فعل‌های جداشدنی' },
   // Lektion 11
   'g:perfekt-haben': { lesson: 'a1.1/11', de: 'Perfekt mit haben', fa: 'زمان گذشتهٔ Perfekt با haben' },
+  'g:zeitangaben': { lesson: 'a1.1/11', de: 'letzt-, nächst-', fa: 'قبلی و بعدی (letzt-, nächst-)' },
   'g:praep-von-bis-ab': { lesson: 'a1.1/11', de: 'temporale Präpositionen von ... bis, ab', fa: 'حروف اضافهٔ زمانی von … bis و ab' },
   // Lektion 12
   'g:perfekt-sein': { lesson: 'a1.1/12', de: 'Perfekt mit sein', fa: 'زمان گذشتهٔ Perfekt با sein' },
+  'g:praeteritum': { lesson: 'a1.1/12', de: 'Präteritum war, hatte', fa: 'ماضی سادهٔ war و hatte' },
   'g:praep-im': { lesson: 'a1.1/12', de: 'temporale Präposition im', fa: 'حرف اضافهٔ زمانی im' },
 });
 
@@ -62,7 +70,10 @@ export function isKnownTag(tag) {
   return Object.hasOwn(GRAMMAR_TAGS, tag) || Object.hasOwn(SKILL_TAGS, tag);
 }
 
+const TOPIC_FA = { 't:zahlen': 'اعداد', 't:preise': 'قیمت‌ها', 't:uhrzeit': 'ساعت', 't:essen': 'خوراک', 't:verkehr': 'رفت‌وآمد', 't:beruf': 'شغل', 't:familie': 'خانواده', 't:freizeit': 'اوقات فراغت', 't:wochentage': 'روزهای هفته', 't:tageszeiten': 'اوقات روز', 't:laender': 'کشورها', 't:farben': 'رنگ‌ها', 't:telefon': 'تلفن', 't:monate': 'ماه‌ها', 't:jahreszeiten': 'فصل‌ها' };
+
 export function tagLabel(tag) {
+  if (TOPIC_FA[tag]) return TOPIC_FA[tag];
   if (GRAMMAR_TAGS[tag]) return GRAMMAR_TAGS[tag].fa;
   if (SKILL_TAGS[tag]) return SKILL_TAGS[tag];
   if (typeof tag === 'string' && tag.startsWith('t:')) return tag.slice(2).replace(/-/g, ' ');

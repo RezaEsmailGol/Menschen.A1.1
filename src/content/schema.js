@@ -1,7 +1,7 @@
 // Runtime validator for lesson content. See SCHEMA.md for the authoring guide.
 import { isKnownTag } from './tags.js';
 
-export const ITEM_TYPES = ['gap', 'choice', 'order', 'match', 'tf', 'sort', 'write', 'speak'];
+export const ITEM_TYPES = ['gap', 'choice', 'order', 'match', 'tf', 'sort', 'write', 'speak', 'tiles', 'setclock'];
 export const VOCAB_TYPES = ['noun', 'verb', 'adj', 'adv', 'phrase', 'other'];
 export const ARTICLES = ['der', 'das', 'die'];
 
@@ -69,6 +69,13 @@ export function validateItem(item, where, errors) {
     case 'write':
       if (!isStr(item.prompt)) errors.push(`${where}: write needs prompt`);
       if (!Array.isArray(item.answers) || !item.answers.length || !item.answers.every(isStr)) errors.push(`${where}: write needs answers[]`);
+      break;
+    case 'tiles':
+      if (!Array.isArray(item.tiles) || item.tiles.length < 2 || !item.tiles.every(isStr)) errors.push(`${where}: tiles needs ≥2 tiles`);
+      else if (item.tiles.join(item.sep || '') !== item.answer) errors.push(`${where}: tiles do not spell the answer`);
+      break;
+    case 'setclock':
+      if (!Number.isInteger(item.h) || !Number.isInteger(item.m) || item.m % 5) errors.push(`${where}: setclock needs h and m (5-minute steps)`);
       break;
     case 'speak':
       if (!isStr(item.text)) errors.push(`${where}: speak needs text`);

@@ -1,8 +1,13 @@
 // Grades a learner response for any question type.
 import { gradeText, speechScore } from './answers.js';
 import { parseGaps } from '../content/schema.js';
+import { digitsOnly } from './numbers.js';
+import { digital, informalTime } from './time.js';
 
 const worst = verdicts => verdicts.includes('wrong') ? 'wrong' : verdicts.includes('almost') ? 'almost' : 'correct';
+
+/** A single lower-case word in a gap is a verb form, article or possessive: meine / meinen is not a typo. */
+const asksForm = word => /^[a-zäöüß]+$/.test(word);
 
 export function gradeQuestion(q, response) {
   const it = q.item;
@@ -11,7 +16,7 @@ export function gradeQuestion(q, response) {
       const parts = parseGaps(it.text);
       const gaps = parts.filter(p => p.gap);
       const answers = Array.isArray(response) ? response : [];
-      const results = gaps.map((g, i) => gradeText(answers[i] ?? '', g.gap));
+      const results = gaps.map((g, i) => gradeText(answers[i] ?? '', g.gap, { typo: !asksForm(g.gap[0]) }));
       let gi = 0;
       const given = parts.map(p => (p.gap ? `[${answers[gi++] ?? ''}]` : p.text)).join('');
       const expected = parts.map(p => (p.gap ? p.gap[0] : p.text)).join('').replace(/\s+/g, ' ');
@@ -37,12 +42,31 @@ export function gradeQuestion(q, response) {
       return { verdict: wrong.length ? 'wrong' : 'correct', given: wrong.join(' · '), expected: it.items.map(([t, c]) => `${t} → ${it.categories[c]}`).join(' · ') };
     }
     case 'write': {
-      const r = gradeText(response, it.answers);
+      if (it.digits) {
+        // Numbers: one wrong digit is a wrong number, so no typo tolerance.
+        const given = digitsOnly(response);
+        return { verdict: it.answers.includes(given) ? 'correct' : 'wrong', given: String(response ?? ''), expected: it.prompt };
+      }
+      const r = gradeText(response, it.answers, { typo: !it.exact });
       return { verdict: r.verdict, given: String(response ?? ''), expected: r.expected, reason: r.reason };
+    }
+    case 'tiles': {
+      // response: the chosen tiles in order
+      const given = (Array.isArray(response) ? response : []).join(it.sep || '');
+      const lead = it.lead ? `${it.lead} ` : '';
+      return { verdict: given === it.answer ? 'correct' : 'wrong', given: given && lead + given, expected: lead + it.answer };
+    }
+    case 'setclock': {
+      // The dial has no a.m./p.m., so 4:15 and 16:15 are the same answer.
+      const ok = response && response.h % 12 === it.h % 12 && response.m === it.m;
+      const name = t => `${digital(t.h % 12 || 12, t.m)} (${informalTime(t.h, t.m)[0]})`;
+      return { verdict: ok ? 'correct' : 'wrong', given: response ? name(response) : '', expected: name(it) };
     }
     case 'speak': {
       if (response && typeof response.self === 'boolean') return { verdict: response.self ? 'correct' : 'wrong', given: '(ارزیابی خودم)', expected: it.text, selfGraded: true };
-      const score = speechScore(response?.heard ?? '', it.text);
+      // Speech recognition often writes numbers as digits.
+      const heard = response?.heard ?? '';
+      const score = it.also?.includes(digitsOnly(heard)) ? 1 : speechScore(heard, it.text);
       return { verdict: score >= 0.85 ? 'correct' : score >= 0.6 ? 'almost' : 'wrong', given: response?.heard ?? '', expected: it.text, score };
     }
     default:
